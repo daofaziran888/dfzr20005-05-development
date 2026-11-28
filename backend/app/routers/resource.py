@@ -87,7 +87,13 @@ def create_entry(module: str, payload: EntryPayload) -> ActionResult:
     service = require_service(module)
     entry, missing = service.create_entry(payload.values)
     if missing:
-        return ActionResult(ok=False, message=f"缺少必填字段：{'、'.join(missing)}")
+        field_errors = [item for item in missing if item in service.REQUIRED_FIELDS]
+        message = (
+            f"缺少必填字段：{'、'.join(field_errors)}"
+            if field_errors
+            else "；".join(missing)
+        )
+        return ActionResult(ok=False, message=message)
     return ActionResult(ok=True, message=f"{service.ENTITY}已登记", entry=entry)
 
 
@@ -95,4 +101,18 @@ def create_entry(module: str, payload: EntryPayload) -> ActionResult:
 def run_action(module: str, entry_id: int, payload: ActionPayload) -> ActionResult:
     service = require_service(module)
     entry, message = service.run_action(entry_id, payload.action.strip())
+    return ActionResult(ok=entry is not None, message=message, entry=entry)
+
+
+@router.post("/colony/{entry_id}/transfer", response_model=ActionResult)
+def transfer_colony(entry_id: int, payload: EntryPayload) -> ActionResult:
+    """更正蜂群归属蜂场，供转场排车前处理归属变更。"""
+    from app.services.colony import ColonyService
+
+    service = require_service("colony")
+    if not isinstance(service, ColonyService):
+        raise HTTPException(status_code=404, detail="蜂群模块未启用归属更正")
+    target = payload.values.get("目标蜂场") or payload.values.get("关联蜂场")
+    remark = str(payload.values.get("备注说明") or payload.remark or "")
+    entry, message = service.transfer_apiary(entry_id, target, remark)
     return ActionResult(ok=entry is not None, message=message, entry=entry)

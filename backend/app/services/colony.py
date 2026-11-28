@@ -39,3 +39,29 @@ class ColonyService(BaseModuleService):
                 if not store.exists_confirmed("apiary_site", aid):
                     return False, f"关联蜂场 {aid} 未确认，请先确认蜂场后再确认蜂群"
         return True, ""
+
+    def transfer_apiary(
+        self, entry_id: int, target_apiary: Any, remark: str = ""
+    ) -> tuple[dict[str, Any] | None, str]:
+        """更正蜂群归属蜂场：转场排车前群 C 的归属变更会在这里落到蜂群台账。"""
+        entry = store.find("colony", entry_id)
+        if entry is None:
+            return None, f"蜂群 {entry_id} 不存在或已归档"
+        try:
+            aid = int(target_apiary)
+        except (ValueError, TypeError):
+            return None, f"目标蜂场 ID 无效：{target_apiary}"
+        apiary = store.find("apiary_site", aid)
+        if apiary is None or apiary.get("status") == "已撤回":
+            return None, f"目标蜂场 {aid} 不存在或已被撤回"
+        if apiary.get("status") != "已确认":
+            return None, f"目标蜂场 {aid} 未确认，不能接收蜂群归属更正"
+        previous = entry.get("关联蜂场")
+        if str(previous) == str(aid):
+            return entry, f"蜂群 {entry_id} 已归属蜂场 {aid}，无需更正"
+        entry["关联蜂场"] = aid
+        note = f"归属由蜂场 {previous} 更正为蜂场 {aid}"
+        if remark:
+            note = f"{note}：{remark}"
+        entry["备注说明"] = f"{entry.get('备注说明', '')}；{note}".strip("；")
+        return entry, f"蜂群 {entry_id} 的{note}"

@@ -10,13 +10,23 @@ from app.seed import SEED_ROWS
 
 
 class Store:
+    # 内部台账不参与「18 个业务模块」的统计，但仍在同一内存仓库里持久化。
+    INTERNAL_MODULES = {
+        "transport_vehicle",
+        "loading_manifest",
+        "loading_manifest_line",
+    }
+
     def __init__(self) -> None:
         self._tables: dict[str, list[dict[str, Any]]] = {
             name: [dict(row) for row in rows] for name, rows in SEED_ROWS.items()
         }
 
     def module_names(self) -> list[str]:
-        return sorted(self._tables)
+        return sorted(name for name in self._tables if name not in self.INTERNAL_MODULES)
+
+    def next_id(self, module: str) -> int:
+        return max((int(row.get("id", 0)) for row in self.rows(module)), default=0) + 1
 
     def rows(self, module: str) -> list[dict[str, Any]]:
         return self._tables.setdefault(module, [])
